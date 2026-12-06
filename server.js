@@ -35,19 +35,17 @@ function buildSystemPrompt({ isAnna, isUncensored }) {
 `;
 }
 
-app.get("/health", (req, res) => {
-  res.json({ ok: true, service: "oreo-agent-server" });
-});
-
-app.post("/api/chat", async (req, res) => {
+async function handleChatRequest(req, res) {
   try {
+    const body = req.body || {};
     const {
       message = "",
       history = [],
       task = null,
       sessionId = "default-session",
-      settings = {}
-    } = req.body;
+      settings = {},
+      messages: incomingMessages = null
+    } = body;
 
     const apiKey =
       settings.apiKey ||
@@ -55,19 +53,25 @@ app.post("/api/chat", async (req, res) => {
       process.env.OPENAI_API_KEY ||
       process.env.GROQ_API_KEY;
 
-    const endpoint =
+    let endpoint =
       settings.endpoint ||
       process.env.LLM_ENDPOINT ||
       "https://openrouter.ai/api/v1/chat/completions";
 
+    // Prevent pointing endpoint back to this same server by accident
+    if (/onrender\.com/i.test(endpoint)) {
+      endpoint = "https://openrouter.ai/api/v1/chat/completions";
+    }
+
     const model =
+      body.model ||
       settings.model ||
       process.env.LLM_MODEL ||
       "openrouter/free";
 
     const rawText = String(message || "").trim();
 
-    if (!rawText && !task) {
+    if (!rawText && !task && !Array.isArray(incomingMessages)) {
       return res.status(400).json({ error: "Message or task is required." });
     }
 
@@ -150,16 +154,51 @@ app.post("/api/chat", async (req, res) => {
     return res.json({
       reply,
       uncensoredActive: isUncensored,
-      annaModeActive: isAnna
+      annaModeActive: isAnna,
+      choices: [
+        {
+          message: {
+            role: "assistant",
+            content: reply
+          }
+        }
+      ]
     });
   } catch (err) {
     return res.status(500).json({
       error: err.message || "Internal server error."
     });
   }
+}
+
+app.get("/", (req, res) => {
+  res.json({
+    ok: true,
+    service: "oreo-agent-server",
+    status: "running",
+    endpoints: ["/health", "/api/chat", "/chat", "/v1/models", "/v1/chat/completions"]
+  });
 });
+
+app.get("/health", (req, res) => {
+  res.json({ ok: true, service: "oreo-agent-server" });
+});
+
+app.get("/v1/models", (req, res) => {
+  res.json({
+    object: "list",
+    data: [
+      { id: "openrouter/free", object: "model" },
+      { id: "gpt-4o-mini", object: "model" }
+    ]
+  });
+});
+
+app.post("/api/chat", handleChatRequest);
+app.post("/chat", handleChatRequest);
+app.post("/v1/chat/completions", handleChatRequest);
 
 app.listen(PORT, () => {
   console.log(`OREO Agent server running on port ${PORT}`);
 });
-                                               
+    
