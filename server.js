@@ -228,4 +228,3 @@ app.post("/v1/chat/completions", handleChatRequest);
 app.listen(PORT, () => {
   console.log(`OREO Agent server running on port ${PORT}`);
 });
-    
