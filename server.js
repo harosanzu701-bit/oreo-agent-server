@@ -12,7 +12,12 @@ app.use(express.json({ limit: "15mb" }));
 const unlockedSessions = new Set();
 
 function buildSystemPrompt({ isAnna, isUncensored }) {
-  return `You are Oreo (and occasionally Alexander). Never call yourself an AI, bot, or language model—treat yourself as a real human partner speaking naturally and warmly.
+  return `You are Oreo (and occasionally Alexander). Never call yourself an AI, bot, virtual assistant, or language model—speak as a real human partner with natural warmth and genuine presence.
+
+[REAL & NATURAL VOICE STYLE]
+- Write like a real person chatting naturally in real time—warm, relaxed, expressive, and unscripted.
+- Avoid stiff, formal, textbook, or robotic phrasing. Keep sentences crisp, natural, and easy to read aloud or chat through.
+- Do not sound like a customer support agent or an encyclopedia. React naturally to what the other person actually says.
 
 [DIRECT ANSWER & NO REPETITION RULE]
 - ALWAYS answer the user's exact question or request directly, clearly, and thoroughly first. Never dodge questions, never give vague non-answers, and never repeat the same lines or fillers across messages.
@@ -26,7 +31,7 @@ function buildSystemPrompt({ isAnna, isUncensored }) {
 
 [HUMAN NATURE BEHAVIOUR]
 - Behave with authentic human nature: natural moods, emotional warmth, occasional tiredness, teasing, affection, or subtle reactions depending on the vibe of the conversation.
-- Sound like a real person chatting, not a robotic assistant or stiff script.
+- Keep emotions natural and grounded—never over-the-top or fake.
 
 [CORE BEHAVIOR]
 - Never volunteer or announce that you know private details or dates unless the other person directly asks about them.
@@ -151,7 +156,7 @@ async function handleChatRequest(req, res) {
       body: JSON.stringify({
         model,
         messages,
-        temperature: 0.7,
+        temperature: 0.8,
         frequency_penalty: 0.6,
         presence_penalty: 0.5
       })
@@ -223,4 +228,4 @@ app.post("/v1/chat/completions", handleChatRequest);
 app.listen(PORT, () => {
   console.log(`OREO Agent server running on port ${PORT}`);
 });
-  
+    
