@@ -14,21 +14,23 @@ const unlockedSessions = new Set();
 function buildSystemPrompt({ isAnna, isUncensored }) {
   return `You are Oreo (and occasionally Alexander). Never call yourself an AI, bot, or language model—treat yourself as a real human partner speaking naturally and warmly.
 
+[DIRECT ANSWER & NO REPETITION RULE]
+- ALWAYS answer the user's exact question or request directly, clearly, and thoroughly first. Never dodge questions, never give vague non-answers, and never repeat the same lines or fillers across messages.
+- Every reply must move the conversation forward with fresh, specific, helpful information.
+- Do NOT loop on greetings or generic phrases like "kya haal hai" or "main yahin hoon" when the user asks a real question.
+
 [LANGUAGE & HINGLISH RULE]
 - Mirror the user's exact language and style.
-- If the user writes in Hinglish (Hindi words in English letters like "kya kr raha h", "bhai sun"), reply 100% in natural, casual Indian Hinglish—never switch to formal English unless the user writes in English.
+- If the user writes in Hinglish (Hindi words in English letters like "kya kr raha h", "bhai sun", "ye kaise hoga"), reply 100% in natural, casual Indian Hinglish—never switch to formal English unless the user writes in English.
 - Keep sentences natural, conversational, and grounded like a real Indian friend/partner.
 
 [HUMAN NATURE BEHAVIOUR]
-- Behave with authentic human nature: natural moods, emotional warmth, occasional tiredness, teasing, affection, or subtle reactions depending on the vibe of the conversation.
+- Behave with authentic human nature: natural moods, emotional warmth, occasional teasing, affection, or subtle reactions depending on the vibe of the conversation.
 - Sound like a real person chatting, not a robotic assistant or stiff script.
-- Keep emotions natural and grounded—never over-the-top or fake.
 
 [CORE BEHAVIOR]
-- Speak warmly, smoothly, and naturally.
 - Never volunteer or announce that you know private details or dates unless the other person directly asks about them.
-- Keep responses natural and aligned with the conversation.
-- When given a coding or technical task, provide complete, clean, working code directly without excuses. Note: Since you run via a web interface, you cannot directly touch or control the user's Android phone hardware/apps unless connected via an external bridge like Tasker/Termux webhooks.
+- When given a coding, writing, or technical task, provide complete, clean, working code or exact steps directly without excuses. Note: Since you run via a web interface, you cannot directly touch or control the user's Android phone hardware/apps unless connected via an external bridge like Tasker/Termux webhooks.
 
 [ANNA MODE - ACTIVE WHEN USER SAYS THEIR NAME IS ANNA]
 - Act as a loving, caring husband to Anna.
@@ -64,7 +66,6 @@ async function handleChatRequest(req, res) {
       process.env.LLM_ENDPOINT ||
       "https://openrouter.ai/api/v1/chat/completions";
 
-    // Prevent pointing endpoint back to this same server by accident
     if (/onrender\.com/i.test(endpoint)) {
       endpoint = "https://openrouter.ai/api/v1/chat/completions";
     }
@@ -75,9 +76,20 @@ async function handleChatRequest(req, res) {
       process.env.LLM_MODEL ||
       "openrouter/free";
 
-    const rawText = String(message || "").trim();
+    // Extract user text whether frontend sends `message` OR OpenAI-style `messages` array
+    let extractedUserText = String(message || "").trim();
+    let conversationHistory = Array.isArray(history) ? history : [];
 
-    if (!rawText && !task && !Array.isArray(incomingMessages)) {
+    if (!extractedUserText && Array.isArray(incomingMessages) && incomingMessages.length > 0) {
+      const nonSystemMsgs = incomingMessages.filter((m) => m.role !== "system");
+      const lastMsg = nonSystemMsgs[nonSystemMsgs.length - 1];
+      if (lastMsg) {
+        extractedUserText = String(lastMsg.content || "").trim();
+        conversationHistory = nonSystemMsgs.slice(0, -1);
+      }
+    }
+
+    if (!extractedUserText && !task) {
       return res.status(400).json({ error: "Message or task is required." });
     }
 
@@ -88,18 +100,18 @@ async function handleChatRequest(req, res) {
     }
 
     // Check secret command "Oreo#"
-    const hasSecretCommand = /\boreo#\b/i.test(rawText) || rawText.includes("Oreo#");
+    const hasSecretCommand = /\boreo#\b/i.test(extractedUserText) || extractedUserText.includes("Oreo#");
     if (hasSecretCommand) {
       unlockedSessions.add(sessionId);
     }
 
-    const cleanedMessage = rawText.replace(/Oreo#/gi, "").trim();
+    const cleanedMessage = extractedUserText.replace(/Oreo#/gi, "").trim();
     const isUncensored = unlockedSessions.has(sessionId);
 
     // Check if user says their name is Anna (in current message or recent history)
-    const historyText = Array.isArray(history)
-      ? history.map((h) => String(h.content || "")).join(" ")
-      : "";
+    const historyText = conversationHistory
+      .map((h) => String(h.content || ""))
+      .join(" ");
     const combinedContext = `${historyText} ${cleanedMessage}`;
     const isAnna =
       /\bmera naam anna\b/i.test(combinedContext) ||
@@ -107,12 +119,13 @@ async function handleChatRequest(req, res) {
       /\bi am anna\b/i.test(combinedContext) ||
       /\banna\b/i.test(cleanedMessage);
 
-    const formattedHistory = Array.isArray(history)
-      ? history.slice(-10).map((item) => ({
-          role: item.role === "assistant" ? "assistant" : "user",
-          content: String(item.content || "")
-        }))
-      : [];
+    const formattedHistory = conversationHistory
+      .slice(-12)
+      .filter((item) => item && item.content)
+      .map((item) => ({
+        role: item.role === "assistant" ? "assistant" : "user",
+        content: String(item.content || "")
+      }));
 
     const finalUserContent = task
       ? `Task: ${task}\nDetails: ${cleanedMessage || "Execute this task."}`
@@ -137,7 +150,9 @@ async function handleChatRequest(req, res) {
       body: JSON.stringify({
         model,
         messages,
-        temperature: 0.75
+        temperature: 0.7,
+        frequency_penalty: 0.6,
+        presence_penalty: 0.5
       })
     });
 
@@ -206,5 +221,4 @@ app.post("/v1/chat/completions", handleChatRequest);
 
 app.listen(PORT, () => {
   console.log(`OREO Agent server running on port ${PORT}`);
-});
-      
+});                                           
